@@ -65,6 +65,7 @@ function sort (array, comparator) {
   return array
 }
 
+/** @type {() => string | undefined} */
 const typedArrayPrototypeGetSymbolToStringTag =
   // @ts-expect-error
   Object.getOwnPropertyDescriptor(
@@ -75,10 +76,12 @@ const typedArrayPrototypeGetSymbolToStringTag =
     ),
     Symbol.toStringTag
   ).get
+const typedArrayPrototypeGetLength = /** @type {{ get: () => number }} */ (
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Int8Array.prototype), 'length')
+).get
 
 /** @param {object & {length?: unknown}} value */
 function getTypedArrayType (value) {
-  // @ts-expect-error
   const type = typedArrayPrototypeGetSymbolToStringTag.call(value)
   return type !== undefined && value.length !== 0 ? type : undefined
 }
@@ -371,13 +374,19 @@ function configure (options) {
         whitespace = ' '
       }
       const maximumPropertiesToStringify = Math.min(keyLength, maximumBreadth)
-      if (deterministic) {
-        if (getTypedArrayType(value) === undefined) {
+      if (deterministic && keyLength > 1) {
+        let index = typedArrayPrototypeGetSymbolToStringTag.call(value) === undefined
+          ? 0
+          : typedArrayPrototypeGetLength.call(value)
+        if (index === 0) {
           keys = sort(keys, comparator)
-        } else if (keyLength > value.length) {
-          // Keep the indices in order and only sort the extra properties.
-          const indices = keys.slice(0, value.length)
-          keys = indices.concat(sort(keys.slice(value.length), comparator))
+        } else if (
+          keyLength > index + 1 &&
+          (comparator !== undefined || maximumPropertiesToStringify > index)
+        ) {
+          for (const key of sort(keys.slice(index), comparator)) {
+            keys[index++] = key
+          }
         }
       }
       stack.push(value)
