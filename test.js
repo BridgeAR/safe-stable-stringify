@@ -203,6 +203,42 @@ test('omitted bigint typed array entries preserve property order and breadth',
     assert.end()
   })
 
+test('replacer functions sort extra typed array properties deterministically',
+  /** @param {import('tap').Test} assert */
+  (assert) => {
+    const value = Object.assign(new Uint8Array([1, 2]), { z: 1, a: 2, m: 3 })
+    let compared = false
+    const descending = /** @param {string} left @param {string} right */ (left, right) => {
+      assert.match(left, /^[amz]$/)
+      assert.match(right, /^[amz]$/)
+      compared = true
+      return right.localeCompare(left)
+    }
+    const replacer = /** @param {string} key @param {unknown} value */ (key, value) => value
+    for (const [deterministic, expected] of /** @type {const} */ ([
+      [true, { 0: 1, 1: 2, a: 2, m: 3, z: 1 }],
+      [descending, { 0: 1, 1: 2, z: 1, m: 3, a: 2 }]
+    ])) {
+      const serialize = stringify.configure({ deterministic })
+      for (const space of [undefined, 2]) {
+        assert.equal(serialize(value, replacer, space), JSON.stringify(expected, null, space))
+        assert.equal(serialize(value, replacer, space), serialize(value, null, space))
+      }
+    }
+    assert.equal(stringify(new Uint8Array([1]), replacer), '{"0":1}')
+    assert.equal(stringify(new Uint8Array([1, 2]), replacer), '{"0":1,"1":2}')
+    for (const deterministic of [true, descending]) {
+      compared = false
+      const capped = stringify.configure({ deterministic, maximumBreadth: 2 })
+      assert.equal(capped(value, replacer), '{"0":1,"1":2,"...":"3 items not stringified"}')
+      assert.equal(compared, typeof deterministic === 'function')
+    }
+    Object.defineProperty(value, 'length', { value: 1 })
+    const limited = stringify.configure({ deterministic: descending, maximumBreadth: 3 })
+    assert.equal(limited(value, replacer), '{"0":1,"1":2,"z":1,"...":"2 items not stringified"}')
+    assert.end()
+  })
+
 test('bigint typed array policy uses the intrinsic type',
   /** @param {import('tap').Test} assert */
   (assert) => {
