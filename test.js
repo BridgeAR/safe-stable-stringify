@@ -227,6 +227,34 @@ test('bigint typed array policy uses the intrinsic type',
     assert.end()
   })
 
+test('shadowed typed array length preserves indices and extra properties',
+  /** @param {import('tap').Test} assert */
+  (assert) => {
+    const descending = /** @param {string} left @param {string} right */ (left, right) => right.localeCompare(left)
+    const serialize = stringify.configure({ maximumBreadth: 4 })
+    const limited = stringify.configure({ deterministic: descending, maximumBreadth: 3 })
+    for (const length of [undefined, 0, 1, 3]) {
+      const value = Object.assign(new Uint8Array([1, 2]), { z: 3, a: 4 })
+      Object.defineProperty(value, 'length', { value: length })
+      for (const space of [undefined, 2]) {
+        assert.equal(serialize(value, null, space), JSON.stringify({ 0: 1, 1: 2, a: 4, z: 3 }, null, space))
+        assert.equal(limited(value, null, space), JSON.stringify({
+          0: 1,
+          1: 2,
+          z: 3,
+          '...': '1 item not stringified'
+        }, null, space))
+      }
+    }
+
+    const empty = Object.assign(new Uint8Array(), { z: 3, a: 4 })
+    Object.defineProperty(empty, 'length', { value: 1, enumerable: true })
+    for (const space of [undefined, 2]) {
+      assert.equal(stringify(empty, null, space), JSON.stringify({ a: 4, length: 1, z: 3 }, null, space))
+    }
+    assert.end()
+  })
+
 /**
  * @param {string} key
  * @param {unknown} value

@@ -65,6 +65,7 @@ function sort (array, comparator) {
   return array
 }
 
+/** @type {() => string | undefined} */
 const typedArrayPrototypeGetSymbolToStringTag =
   // @ts-expect-error
   Object.getOwnPropertyDescriptor(
@@ -75,10 +76,12 @@ const typedArrayPrototypeGetSymbolToStringTag =
     ),
     Symbol.toStringTag
   ).get
+const typedArrayPrototypeGetLength = /** @type {{ get: () => number }} */ (
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Int8Array.prototype), 'length')
+).get
 
 /** @param {object & {length?: unknown}} value */
 function getTypedArrayType (value) {
-  // @ts-expect-error
   const type = typedArrayPrototypeGetSymbolToStringTag.call(value)
   return type !== undefined && value.length !== 0 ? type : undefined
 }
@@ -90,16 +93,15 @@ function wrapInQuotes (value) {
 
 /**
  * @param {ArrayLike<number | bigint>} array
+ * @param {number} length
  * @param {string} separator
  * @param {number} maximumBreadth
  * @param {boolean | 'string'} bigint
  * @param {((value: number | bigint) => string) | undefined} fail
  * @param {string} type
  */
-function stringifyTypedArray (array, separator, maximumBreadth, bigint, fail, type) {
-  if (array.length < maximumBreadth) {
-    maximumBreadth = array.length
-  }
+function stringifyTypedArray (array, length, separator, maximumBreadth, bigint, fail, type) {
+  maximumBreadth = Math.min(length, maximumBreadth)
   const whitespace = separator === ',' ? '' : ' '
   const bigintDisabled = bigint === false && type[0] === 'B'
   if (type[0] === 'F' || bigintDisabled) {
@@ -112,7 +114,7 @@ function stringifyTypedArray (array, separator, maximumBreadth, bigint, fail, ty
     }
     return res
   }
-  const method = bigint === 'string' && array.length > 0 && typeof array[0] === 'bigint'
+  const method = bigint === 'string' && typeof array[0] === 'bigint'
     ? wrapInQuotes
     : String
   let res = `"0":${whitespace}${method(array[0])}`
@@ -563,12 +565,15 @@ function configure (options) {
     let res = ''
     let separator = ''
     let maximumPropertiesToStringify = Math.min(keyLength, maximumBreadth)
-    const typedArrayType = getTypedArrayType(value)
+    const typedArrayType = typedArrayPrototypeGetSymbolToStringTag.call(value)
     if (typedArrayType !== undefined) {
-      res += stringifyTypedArray(/** @type {ArrayLike<number | bigint>} */ (value), join, maximumBreadth, bigint, failTypedArray, typedArrayType)
-      keys = keys.slice(/** @type {{length: number}} */ (value).length)
-      maximumPropertiesToStringify -= /** @type {{length: number}} */ (value).length
-      separator = res === '' ? '' : join
+      const length = typedArrayPrototypeGetLength.call(value)
+      if (length !== 0) {
+        res += stringifyTypedArray(/** @type {ArrayLike<number | bigint>} */ (value), length, join, maximumBreadth, bigint, failTypedArray, typedArrayType)
+        keys = keys.slice(length)
+        maximumPropertiesToStringify -= length
+        separator = res === '' ? '' : join
+      }
     }
     if (deterministic) {
       keys = sort(keys, comparator)
@@ -639,8 +644,7 @@ function configure (options) {
 
     let res = ''
 
-    const hasLength = /** @type {{length?: unknown}} */ (value).length !== undefined
-    if (hasLength && Array.isArray(value)) {
+    if (Array.isArray(value) && value.length !== undefined) {
       if (value.length === 0) {
         return '[]'
       }
@@ -681,12 +685,15 @@ function configure (options) {
     }
     let separator = ''
     let maximumPropertiesToStringify = Math.min(keyLength, maximumBreadth)
-    const typedArrayType = hasLength ? getTypedArrayType(value) : undefined
+    const typedArrayType = typedArrayPrototypeGetSymbolToStringTag.call(value)
     if (typedArrayType !== undefined) {
-      res += stringifyTypedArray(/** @type {ArrayLike<number | bigint>} */ (value), ',', maximumBreadth, bigint, failTypedArray, typedArrayType)
-      keys = keys.slice(/** @type {{length: number}} */ (value).length)
-      maximumPropertiesToStringify -= /** @type {{length: number}} */ (value).length
-      separator = res === '' ? '' : ','
+      const length = typedArrayPrototypeGetLength.call(value)
+      if (length !== 0) {
+        res += stringifyTypedArray(/** @type {ArrayLike<number | bigint>} */ (value), length, ',', maximumBreadth, bigint, failTypedArray, typedArrayType)
+        keys = keys.slice(length)
+        maximumPropertiesToStringify -= length
+        separator = res === '' ? '' : ','
+      }
     }
     if (deterministic) {
       keys = sort(keys, comparator)
