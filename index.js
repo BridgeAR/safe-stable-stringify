@@ -30,6 +30,23 @@ function strEscape (str) {
   return JSON.stringify(str)
 }
 
+// Like strEscape, but returns whether the string has to be escaped instead of
+// creating a new quoted string. Object keys rarely have to be escaped.
+/** @param {string} str */
+function keyNeedsEscape (str) {
+  const length = str.length
+  if (length < 10) {
+    for (let i = 0; i < length; i++) {
+      const code = str.charCodeAt(i)
+      if (code < 32 || code === 34 || code === 92 || (code & 0xf800) === 0xd800) {
+        return true
+      }
+    }
+    return false
+  }
+  return length >= strEscapeLength || strEscapeSequencesRegExp.test(str)
+}
+
 /**
  * @param {string[]} array
  * @param {(a: string, b: string) => number} [comparator]
@@ -379,7 +396,9 @@ function configure (options) {
         const key = keys[i]
         const tmp = stringifyFnReplacer(key, value, stack, replacer, spacer, indentation)
         if (tmp !== undefined) {
-          res += `${separator}${strEscape(key)}:${whitespace}${tmp}`
+          res += keyNeedsEscape(key)
+            ? `${separator}${JSON.stringify(key)}:${whitespace}${tmp}`
+            : `${separator}"${key}":${whitespace}${tmp}`
           separator = join
         }
       }
@@ -479,7 +498,9 @@ function configure (options) {
       const item = /** @type {Record<string, unknown>} */ (value)[key]
       const tmp = typeof item === 'object' ? stringifyArrayReplacer(key, item, stack, replacer, spacer, indentation) : stringifyPrimitive(item)
       if (tmp !== undefined) {
-        res += `${separator}${strEscape(key)}:${whitespace}${tmp}`
+        res += keyNeedsEscape(key)
+          ? `${separator}${JSON.stringify(key)}:${whitespace}${tmp}`
+          : `${separator}"${key}":${whitespace}${tmp}`
         separator = join
       }
     }
@@ -579,7 +600,9 @@ function configure (options) {
       const item = /** @type {Record<string, unknown>} */ (value)[key]
       const tmp = typeof item === 'object' ? stringifyIndent(key, item, stack, spacer, indentation) : stringifyPrimitive(item)
       if (tmp !== undefined) {
-        res += `${separator}${strEscape(key)}: ${tmp}`
+        res += keyNeedsEscape(key)
+          ? `${separator}${JSON.stringify(key)}: ${tmp}`
+          : `${separator}"${key}": ${tmp}`
         separator = join
       }
     }
@@ -699,7 +722,9 @@ function configure (options) {
         ? stringifyObject(key, item, stack)
         : stringifyPrimitive(item)
       if (tmp !== undefined) {
-        res += `${separator}${strEscape(key)}:${tmp}`
+        res += keyNeedsEscape(key)
+          ? `${separator}${JSON.stringify(key)}:${tmp}`
+          : `${separator}"${key}":${tmp}`
         separator = ','
       }
     }
