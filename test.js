@@ -2116,6 +2116,23 @@ test('safe mode safeguards against failing replacer function', function (assert)
   assert.end()
 })
 
+test('safe mode calls the replacer function with the holder as this value', function (assert) {
+  const serializer = stringify.configure({ safe: true })
+
+  /** @type {(this: any, key: string, value: unknown) => unknown} */
+  const replacer = function (key, value) {
+    return key === 'total' ? this.price * this.count : value
+  }
+  const obj = { items: [{ count: 2, price: 3, total: 0 }] }
+  for (const space of [undefined, 1]) {
+    const expected = JSON.stringify(obj, replacer, space)
+    assert.equal(serializer(obj, replacer, space), expected)
+    assert.equal(stringify(obj, replacer, space), expected)
+  }
+
+  assert.end()
+})
+
 test('safe mode safeguards against failing toJSON method in nested object with replacer function', function (assert) {
   const serializer = stringify.configure({ safe: true })
 

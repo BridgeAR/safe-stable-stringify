@@ -266,7 +266,7 @@ function callSafe (method, thisArg, input) {
 function makeSafe (method, name) {
   const safeMethod = function (...input) {
     try {
-      return method(...input)
+      return method.apply(this, input)
     } catch (error) {
       if (name !== undefined) {
         return getErrorMessage(error, name)
