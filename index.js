@@ -265,11 +265,18 @@ function callSafe (method, thisArg, input) {
 
 function makeSafe (method, name) {
   const safeMethod = function (...input) {
+    // The third argument is the stack in case of the recursive functions.
+    const stack = input[2]
+    const depth = stack?.length
     try {
       return method(...input)
     } catch (error) {
       if (name !== undefined) {
         return getErrorMessage(error, name)
+      }
+      if (stack !== undefined) {
+        // The failing object did not remove itself (and its children).
+        stack.length = depth
       }
       return strEscape(getErrorMessage(error, name))
     }

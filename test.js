@@ -2161,3 +2161,60 @@ test('safe mode escapes error messages from throwing getters', (assert) => {
   }
   assert.end()
 })
+
+test('safe mode restores the stack after a failing object', (assert) => {
+  const getFailing = () => ({ get x () { throw new Error('Oops') } })
+  const error = 'Error: Stringification failed (Oops)'
+  const failing = getFailing()
+  const shared = [failing, failing]
+  /** @type {Record<string, unknown>} */
+  const circular = { a: getFailing(), b: {} }
+  /** @type {Record<string, unknown>} */
+  const self = {}
+  self.x = self
+  circular.b = self
+  const siblings = [getFailing(), getFailing(), { x: { x: 1 } }, [[1]]]
+
+  const serializer = stringify.configure({ safe: true })
+  const limited = stringify.configure({ safe: true, maximumDepth: 3 })
+  for (const replacer of [undefined, ['a', 'b', 'x']]) {
+    for (const space of [undefined, 2]) {
+      // The same object is not circular if it is only used multiple times.
+      assert.equal(serializer(shared, replacer, space), JSON.stringify([error, error], null, space))
+      // The circular depth is not influenced by former siblings.
+      assert.equal(
+        serializer(circular, replacer, space),
+        JSON.stringify({ a: error, b: { x: '[Circular: 1]' } }, null, space)
+      )
+      // Neither is the maximum depth.
+      assert.equal(
+        limited(siblings, replacer, space),
+        JSON.stringify([error, error, { x: { x: 1 } }, [[1]]], null, space)
+      )
+    }
+  }
+  assert.end()
+})
+
+test('safe mode restores the stack after a failing object with a replacer function', (assert) => {
+  const error = 'Error: Stringification failed (Oops)'
+  const failing = new Proxy({}, { ownKeys () { throw new Error('Oops') } })
+  const nested = { get a () { return 1 }, b: failing }
+  // Throwing for circular values fails while the object is on the stack.
+  /** @type {Record<string, unknown>} */
+  const circular = {}
+  circular.self = circular
+  const serializer = stringify.configure({ safe: true, circularValue: Error })
+  for (const space of [undefined, 2]) {
+    assert.equal(
+      serializer([circular, circular, nested, nested], (key, value) => value, space),
+      JSON.stringify([
+        'Error: Stringification failed (Converting circular structure to JSON)',
+        'Error: Stringification failed (Converting circular structure to JSON)',
+        { a: 1, b: error },
+        { a: 1, b: error }
+      ], null, space)
+    )
+  }
+  assert.end()
+})
