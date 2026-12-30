@@ -246,9 +246,13 @@ function safeErrorMessage (error) {
 }
 
 function getErrorMessage (error, name) {
-  const message = typeof error?.message === 'string'
-    ? error.message
-    : safeErrorMessage(error)
+  let message
+  try {
+    message = error?.message
+  } catch {}
+  if (typeof message !== 'string') {
+    message = safeErrorMessage(error)
+  }
   if (name) {
     return `Error: Stringification failed with ${name} (${message})`
   }

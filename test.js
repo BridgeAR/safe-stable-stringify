@@ -2161,3 +2161,55 @@ test('safe mode escapes error messages from throwing getters', (assert) => {
   }
   assert.end()
 })
+
+test('safe mode handles thrown values with failing message getters', (assert) => {
+  const serializer = stringify.configure({ safe: true })
+  const error = {
+    get message () { throw error },
+    toString () { return 'fallback "message"\n' }
+  }
+  const revoked = Proxy.revocable({}, {})
+  revoked.revoke()
+  const unreadable = {
+    get message () { throw unreadable },
+    toString () { throw unreadable }
+  }
+  const check = (serialize, expected) => {
+    let result
+    try {
+      result = serialize()
+    } catch {}
+    assert.equal(result, JSON.stringify(expected))
+  }
+
+  for (const [thrown, message] of [[error, 'fallback "message"\n'], [unreadable, 'Failed'], [revoked.proxy, 'Failed']]) {
+    const input = { get value () { throw thrown } }
+    const expected = `Error: Stringification failed (${message})`
+    for (const replacer of [undefined, null, ['value']]) {
+      check(() => serializer(input, replacer, replacer === null ? 2 : undefined), expected)
+    }
+    check(() => serializer(input, (key, value) => value), { value: expected })
+    check(() => serializer({ toJSON () { throw thrown } }), `Error: Stringification failed with toJSON (${message})`)
+    check(() => serializer({}, function replacer () { throw thrown }), `Error: Stringification failed with replacer (${message})`)
+  }
+  assert.end()
+})
+
+test('safe mode reads a caught message getter only once', (assert) => {
+  const serializer = stringify.configure({ safe: true })
+  let reads = 0
+  const error = {
+    get message () {
+      if (++reads > 1) throw new Error('message read twice')
+      return 'original message'
+    }
+  }
+  const input = { get value () { throw error } }
+  let result
+  try {
+    result = serializer(input)
+  } catch {}
+  assert.equal(result, JSON.stringify('Error: Stringification failed (original message)'))
+  assert.equal(reads, 1)
+  assert.end()
+})
